@@ -1,0 +1,9 @@
+Package: com.yuvra.ecoutelyrics
+Name: Ecoute Lyrics
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Time-synced LRC lyrics overlay for Ecoute on iOS 6.
+Maintainer: yuvra
+Author: yuvra
+Section: Tweaks
+Depends: mobilesubstrate

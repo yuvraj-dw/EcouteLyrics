@@ -1,0 +1,26 @@
+# Theos build output
+tweak/.theos/
+tweak/.build/
+tweak/obj/
+tweak/packages/
+packages/
+*.deb
+*.dylib
+*.o
+*.su
+
+# WSL sync scratch
+.sync/
+
+# Python (BrainzPod workstream)
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
