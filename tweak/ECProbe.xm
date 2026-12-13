@@ -8,6 +8,11 @@
 #import <stdarg.h>
 #import <dispatch/dispatch.h>
 
+// Logos does not declare the hooked class's superclass; tell the compiler it is
+// a UIViewController so `self` converts to the helper's parameter type.
+@interface ECPlayerViewController : UIViewController
+@end
+
 static NSString *ECLLogPath(void) {
     static NSString *path;
     static dispatch_once_t once;
@@ -164,7 +169,7 @@ static void ECLEnumerateECClasses(void) {
     ECLProbeLog(@"EC* classes (%lu): %@", (unsigned long)ec.count, [ec componentsJoinedByString:@", "]);
     ECLProbeLog(@"*Player* classes (%lu): %@", (unsigned long)pl.count, [pl componentsJoinedByString:@", "]);
 }
-static void ECLProbeViewController(UIViewController *vc, const char *phase) {
+static void ECLProbeViewController(__unsafe_unretained UIViewController *vc, const char *phase) {
     @try {
         Class cls = [vc class];
         ECLProbeLog(@"==== %s %@ (%p) ====", phase, NSStringFromClass(cls), vc);
