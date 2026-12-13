@@ -23,6 +23,14 @@
 // lyrics/overlay path untouched.
 - (BOOL)showForCurrentItemInContainer:(UIView *)container frame:(CGRect)frame;
 
+// Shows an explicit set of parsed LRC lines (ECLyricsParser output) in
+// `container` at `frame`. Used by the Ecoute hook, which reads the raw LRC
+// from Ecoute's own lyrics text view instead of MPMediaItemPropertyLyrics
+// (nil on iOS 6). Returns NO and hides when fewer than two lines are given.
+- (BOOL)showWithLines:(NSArray *)lines
+          inContainer:(UIView *)container
+                frame:(CGRect)frame;
+
 // Removes the panel from its container, releases its lines and stops the
 // display link. Safe to call when nothing is shown.
 - (void)hide;

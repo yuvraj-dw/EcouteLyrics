@@ -76,13 +76,11 @@ static ECLyricsController *sECSharedLyricsController = nil;
 {
     self = [super init];
     if (self) {
-        // nil object: catch the notifications whether they are posted by the
-        // shared iPodMusicPlayer or by another controller instance.
+        // The Ecoute hook supplies the lines from Ecoute's own lyrics text
+        // view, so the now-playing notification must not reload from
+        // MPMediaItemPropertyLyrics (nil on iOS 6). Only playback state is
+        // observed here; the hook calls showWithLines:/hide directly.
         NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
-        [center addObserver:self
-                   selector:@selector(nowPlayingItemDidChange:)
-                       name:MPMusicPlayerControllerNowPlayingItemDidChangeNotification
-                     object:nil];
         [center addObserver:self
                    selector:@selector(playbackStateDidChange:)
                        name:MPMusicPlayerControllerPlaybackStateDidChangeNotification
@@ -144,6 +142,36 @@ static ECLyricsController *sECSharedLyricsController = nil;
     [_view removeFromSuperview];
     [_view setLines:nil];
     _lines = nil;
+}
+
+- (BOOL)showWithLines:(NSArray *)lines inContainer:(UIView *)container frame:(CGRect)frame
+{
+    if (container == nil || [lines count] < 2 ||
+        CGRectGetWidth(frame) < 1.0f || CGRectGetHeight(frame) < 1.0f) {
+        [self hide];
+        return NO;
+    }
+
+    if (_view == nil) {
+        _view = [[ECSyncedLyricsView alloc] initWithFrame:frame];
+    }
+    _view.hidden = NO;
+    _view.frame = frame;
+
+    if (_view.superview != container) {
+        [_view removeFromSuperview];
+        [container addSubview:_view];
+    }
+    [container bringSubviewToFront:_view];
+
+    _lines = [lines copy];
+    [_view setLines:_lines];
+    [_view layoutIfNeeded];
+
+    [self startDisplayLink];
+    _jumpImmediately = YES;
+    [self refreshForTime:[[MPMusicPlayerController iPodMusicPlayer] currentPlaybackTime]];
+    return YES;
 }
 
 - (void)reload

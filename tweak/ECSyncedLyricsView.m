@@ -101,7 +101,7 @@ static UIFont *ECLFont(BOOL bold)
         label.font = _regularFont;
         label.textColor = _inactiveColor;
         label.numberOfLines = 0;
-        label.lineBreakMode = UILineBreakModeWordWrap;  // iOS 6 spelling
+        label.lineBreakMode = NSLineBreakByWordWrapping;
         label.text = [self textForLine:line];
         label.userInteractionEnabled = NO;
         [_scrollView addSubview:label];
@@ -172,7 +172,7 @@ static UIFont *ECLFont(BOOL bold)
     for (UILabel *label in _labels) {
         CGSize size = [label.text sizeWithFont:_boldFont
                              constrainedToSize:CGSizeMake(textWidth, CGFLOAT_MAX)
-                                 lineBreakMode:UILineBreakModeWordWrap];
+                                 lineBreakMode:(UILineBreakMode)NSLineBreakByWordWrapping];
         CGFloat height = ceilf(size.height);
         if (height < 1.0f) {
             height = ceilf(_boldFont.lineHeight);

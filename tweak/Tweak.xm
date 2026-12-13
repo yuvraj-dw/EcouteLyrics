@@ -1,9 +1,125 @@
+//
+//  Tweak.xm
+//  EcouteLyrics
+//
+//  Hooks Ecoute's cover-tap / lyrics update and replaces its plain UITextView
+//  with a time-synced panel. Ecoute already loads the embedded LRC into that
+//  text view, so we parse it directly instead of relying on
+//  MPMediaItemPropertyLyrics (which is nil for library items on iOS 6).
+//
+
 #import <Foundation/Foundation.h>
+#import <UIKit/UIKit.h>
+#import <MediaPlayer/MediaPlayer.h>
+#import <dispatch/dispatch.h>
 
-// Compile-only placeholder so the scaffold builds before the real hook exists.
-// The Ecoute cover-tap hook is added here by the integrator once ECProbe.xm has
-// identified the entry point (see the design spec, Milestone 0).
+#import "ECLyricsParser.h"
+#import "ECLyricsController.h"
 
-%ctor {
-    NSLog(@"EcouteLyrics loaded");
+// Private Ecoute API used by the hook.
+@interface ECPlayerViewController : UIViewController
+- (UITextView *)lyricsTextView;
+- (BOOL)areLyricsHidden;
+- (void)__updateLyricsContentWithNowPlayingItem:(id)item;
+- (void)__tapGestureReceived:(id)sender;
+- (void)setLyricsHidden:(BOOL)hidden;
+@end
+
+// The text view we hid, so we only restore our own change.
+static __unsafe_unretained UITextView *gECLHiddenTextView = nil;
+
+static void ECLRestoreTextViewIfNeeded(void)
+{
+    if (gECLHiddenTextView != nil) {
+        gECLHiddenTextView.hidden = NO;
+        gECLHiddenTextView = nil;
+    }
 }
+
+static void ECLSyncLyrics(__unsafe_unretained ECPlayerViewController *vc)
+{
+    if (vc == nil) {
+        return;
+    }
+
+    UITextView *tv = nil;
+    BOOL lyricsHidden = YES;
+    @try {
+        tv = [vc lyricsTextView];
+        lyricsHidden = [vc areLyricsHidden];
+    } @catch (NSException *e) {
+        return;
+    }
+
+    if (![tv isKindOfClass:[UITextView class]]) {
+        return;
+    }
+
+    ECLyricsController *controller = [ECLyricsController sharedController];
+
+    if (lyricsHidden) {
+        [controller hide];
+        ECLRestoreTextViewIfNeeded();
+        return;
+    }
+
+    NSArray *lines = [ECLyricsParser parseLRC:tv.text];
+    if ([lines count] < 2) {
+        [controller hide];
+        ECLRestoreTextViewIfNeeded();
+        return;
+    }
+
+    UIView *container = tv.superview;
+    CGRect frame = tv.frame;
+    if (container != nil &&
+        [controller showWithLines:lines inContainer:container frame:frame]) {
+        tv.hidden = YES;
+        gECLHiddenTextView = tv;
+    } else {
+        [controller hide];
+        ECLRestoreTextViewIfNeeded();
+    }
+}
+
+static void ECLScheduleSync(__unsafe_unretained ECPlayerViewController *vc, double delay)
+{
+    __unsafe_unretained ECPlayerViewController *target = vc;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        ECLSyncLyrics(target);
+    });
+}
+
+%hook ECPlayerViewController
+
+// The artwork tap toggles the lyrics overlay. Let Ecoute run its animation,
+// then swap in the synced panel if the current lyrics contain timestamps.
+- (void)__tapGestureReceived:(id)sender
+{
+    %orig;
+    ECLScheduleSync(self, 0.20);
+}
+
+// Track change / lyrics refresh: Ecoute rewrites _lyricsTextView.text here.
+- (void)__updateLyricsContentWithNowPlayingItem:(id)item
+{
+    %orig;
+    ECLScheduleSync(self, 0.05);
+}
+
+// Keep the panel in sync when Ecoute animates the lyrics state directly.
+- (void)setLyricsHidden:(BOOL)hidden
+{
+    %orig;
+    ECLScheduleSync(self, 0.05);
+}
+
+- (void)viewWillDisappear:(BOOL)animated
+{
+    %orig;
+    [[ECLyricsController sharedController] hide];
+    ECLRestoreTextViewIfNeeded();
+}
+
+%end
