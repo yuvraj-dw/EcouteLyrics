@@ -23,6 +23,7 @@
 - (void)__updateLyricsContentWithNowPlayingItem:(id)item;
 - (void)__tapGestureReceived:(id)sender;
 - (void)setLyricsHidden:(BOOL)hidden;
+- (void)setLyricsHidden:(BOOL)hidden animated:(BOOL)animated;
 @end
 
 // The text view we hid, so we only restore our own change.
@@ -57,7 +58,7 @@ static void ECLSyncLyrics(__unsafe_unretained ECPlayerViewController *vc)
 
     ECLyricsController *controller = [ECLyricsController sharedController];
 
-    if (lyricsHidden) {
+    if (lyricsHidden || tv.superview == nil) {
         [controller hide];
         ECLRestoreTextViewIfNeeded();
         return;
@@ -98,21 +99,32 @@ static void ECLScheduleSync(__unsafe_unretained ECPlayerViewController *vc, doub
 - (void)__tapGestureReceived:(id)sender
 {
     %orig;
-    ECLScheduleSync(self, 0.20);
+    // Ecoute waits briefly to distinguish single from double taps, then
+    // animates the lyrics state. Check both before and after that.
+    ECLScheduleSync(self, 0.10);
+    ECLScheduleSync(self, 0.55);
 }
 
 // Track change / lyrics refresh: Ecoute rewrites _lyricsTextView.text here.
 - (void)__updateLyricsContentWithNowPlayingItem:(id)item
 {
     %orig;
-    ECLScheduleSync(self, 0.05);
+    ECLScheduleSync(self, 0.10);
 }
 
-// Keep the panel in sync when Ecoute animates the lyrics state directly.
+// Keep the panel in sync when Ecoute changes the lyrics state directly.
 - (void)setLyricsHidden:(BOOL)hidden
 {
     %orig;
-    ECLScheduleSync(self, 0.05);
+    ECLScheduleSync(self, 0.10);
+    ECLScheduleSync(self, 0.45);
+}
+
+- (void)setLyricsHidden:(BOOL)hidden animated:(BOOL)animated
+{
+    %orig;
+    ECLScheduleSync(self, 0.10);
+    ECLScheduleSync(self, 0.55);
 }
 
 - (void)viewWillDisappear:(BOOL)animated
