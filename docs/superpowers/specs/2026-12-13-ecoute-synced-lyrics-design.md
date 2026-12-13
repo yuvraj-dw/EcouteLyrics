@@ -115,8 +115,9 @@ EcouteLyrics/
   docs/superpowers/specs/
 ```
 
-Build: WSL2 Ubuntu 24.04 + Theos + `iPhoneOS6.1.sdk`, armv7,
-deployment target 6.0. Packages install to `/Library/MobileSubstrate/...`.
+Build: WSL2 Ubuntu 24.04 + Theos + `iPhoneOS6.1.sdk` (from the
+`EachAndOther/Legacy-iOS-SDKs` mirror, since `theos/sdks` now starts at 9.3),
+armv7, deployment target 6.0. Packages install to `/Library/MobileSubstrate/...`.
 
 ## Test plan
 

@@ -23,6 +23,9 @@
 .PARAMETER SkipSync
     Reuse the existing remote tree instead of re-extracting from Windows.
 
+.PARAMETER Probe
+    Build ECProbe.xm only (Milestone 0 diagnostic) instead of the shipping tweak.
+
 .EXAMPLE
     .\scripts\build.ps1
 
@@ -33,9 +36,11 @@
 [CmdletBinding()]
 param(
     [string]$Distro = "Ubuntu-24.04",
-    [string]$RemoteRoot = "/root/work/EcouteLyrics",
-    [string]$TheosPath = "/root/theos",
-    [switch]$SkipSync
+    [string]$WslUser = "dev",
+    [string]$RemoteRoot = "/home/dev/work/EcouteLyrics",
+    [string]$TheosPath = "/home/dev/theos",
+    [switch]$SkipSync,
+    [switch]$Probe
 )
 
 Set-StrictMode -Version Latest
@@ -58,7 +63,7 @@ function Invoke-Wsl {
         [switch]$AllowFailure
     )
 
-    $wslArgs = @("-d", $Distro, "-u", "root", "--", "bash", "-lc", $Command)
+    $wslArgs = @("-d", $Distro, "-u", $WslUser, "--", "bash", "-lc", $Command)
 
     if ($Capture) {
         $output = & wsl.exe @wslArgs 2>&1
@@ -116,7 +121,12 @@ if (-not $SkipSync) {
 }
 
 Write-Host "Building (make package, THEOS=$TheosPath) ..."
-Invoke-Wsl "cd '$RemoteRoot/tweak' && THEOS='$TheosPath' make package"
+$makeVars = "THEOS='$TheosPath'"
+if ($Probe) {
+    $makeVars += " PROBE=1"
+    Write-Host "Probe build: ECProbe.xm only" -ForegroundColor Yellow
+}
+Invoke-Wsl "cd '$RemoteRoot/tweak' && $makeVars make package"
 
 $remoteDeb = Invoke-Wsl -Capture "ls -1t '$RemoteRoot/tweak/packages/'*.deb 2>/dev/null | head -n 1"
 if (-not $remoteDeb) {
