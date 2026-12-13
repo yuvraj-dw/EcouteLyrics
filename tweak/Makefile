@@ -27,7 +27,7 @@ EcouteLyrics_FILES = ECProbe.xm
 else
 EcouteLyrics_FILES = $(filter-out ECProbe.xm,$(wildcard *.xm)) $(wildcard *.m)
 endif
-EcouteLyrics_FRAMEWORKS = UIKit Foundation MediaPlayer
+EcouteLyrics_FRAMEWORKS = UIKit Foundation MediaPlayer QuartzCore
 
 # ECLyricsParser and tests/ are written for ARC (tests use -fobjc-arc).
 EcouteLyrics_CFLAGS = -fobjc-arc

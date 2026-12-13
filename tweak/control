@@ -6,4 +6,4 @@ Description: Time-synced LRC lyrics overlay for Ecoute on iOS 6.
 Maintainer: yuvra
 Author: yuvra
 Section: Tweaks
-Depends: mobilesubstrate
+Depends: mobilesubstrate (>= 0.9.5000), firmware (>= 6.0)
