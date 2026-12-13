@@ -13,6 +13,10 @@
 
 + (instancetype)sharedController;
 
+// Called when the user taps the lyrics panel. The tweak points this at
+// Ecoute's setLyricsHidden:animated: so tapping the panel hides the lyrics.
+@property (nonatomic, copy) void (^onPanelTapped)(void);
+
 // Shows synced lyrics for the now-playing item inside `container`, positioned
 // at `frame` (container coordinates). The panel is added on top of the
 // container's subviews and starts following playback.

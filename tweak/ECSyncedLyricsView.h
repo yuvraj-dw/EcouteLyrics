@@ -12,11 +12,16 @@
 
 #import <UIKit/UIKit.h>
 
-@interface ECSyncedLyricsView : UIView
+@interface ECSyncedLyricsView : UIView <UIScrollViewDelegate>
 
 // Index of the highlighted line, or NSNotFound when nothing is highlighted
 // (typically before the first timestamp has been reached).
 @property (nonatomic, assign, readonly) NSUInteger currentIndex;
+
+// Called when the user taps the panel. The tweak uses this to ask Ecoute to
+// hide its lyrics state (the panel covers the cover, so the app's own tap
+// never reaches it while the panel is visible).
+@property (nonatomic, copy) void (^onTapBlock)(void);
 
 // Replaces every line. `lines` is the ECLyricsParser output:
 // @{@"time": NSNumber, @"text": NSString}. nil / empty clears the panel.

@@ -10,7 +10,7 @@
 
 static const CGFloat ECLSidePadding = 14.0f;
 static const CGFloat ECLLineGap = 6.0f;
-static const CGFloat ECLFontSize = 17.0f;
+static const CGFloat ECLFontSize = 20.0f;
 static const CGFloat ECLInactiveAlpha = 0.55f;
 
 static UIFont *ECLFont(BOOL bold)
@@ -43,6 +43,8 @@ static UIFont *ECLFont(BOOL bold)
     NSUInteger _currentIndex;
     CGFloat _lastLayoutWidth;
     BOOL _needsRebuild;
+    BOOL _userIsScrolling;
+    NSTimeInterval _resumeScrollTime;
 }
 
 @synthesize currentIndex = _currentIndex;
@@ -56,18 +58,26 @@ static UIFont *ECLFont(BOOL bold)
         self.backgroundColor = [UIColor colorWithWhite:0.0f alpha:0.65f];
         self.opaque = NO;
         self.clipsToBounds = YES;
-        self.userInteractionEnabled = NO;
+        self.userInteractionEnabled = YES;
 
         _scrollView = [[UIScrollView alloc] initWithFrame:self.bounds];
         _scrollView.backgroundColor = [UIColor clearColor];
         _scrollView.opaque = NO;
-        _scrollView.userInteractionEnabled = NO;
+        _scrollView.userInteractionEnabled = YES;
+        _scrollView.delegate = self;
         _scrollView.bounces = NO;  // keeps manual contentOffset values stable
         _scrollView.showsVerticalScrollIndicator = NO;
         _scrollView.showsHorizontalScrollIndicator = NO;
         _scrollView.scrollsToTop = NO;
         _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:_scrollView];
+
+        // Tap the panel to ask Ecoute to hide its lyrics state. A single-finger
+        // pan still scrolls; the tap recognizer only fires without movement.
+        UITapGestureRecognizer *tap =
+            [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanelTap:)];
+        tap.cancelsTouchesInView = YES;
+        [_scrollView addGestureRecognizer:tap];
 
         _labels = [[NSMutableArray alloc] init];
         _regularFont = ECLFont(NO);
@@ -110,6 +120,11 @@ static UIFont *ECLFont(BOOL bold)
 
     _currentIndex = (NSUInteger)NSNotFound;
     _needsRebuild = YES;
+    _userIsScrolling = NO;
+    _resumeScrollTime = 0.0;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(resumeAutoScroll)
+                                               object:nil];
     [self rebuildFrames];
     [_scrollView setContentOffset:CGPointZero animated:NO];
     [self setNeedsLayout];
@@ -151,7 +166,9 @@ static UIFont *ECLFont(BOOL bold)
         [self rebuildFrames];
     }
 
-    if (_currentIndex != (NSUInteger)NSNotFound && _currentIndex < [_labels count]) {
+    if (_currentIndex != (NSUInteger)NSNotFound && _currentIndex < [_labels count] &&
+        !_userIsScrolling &&
+        [NSDate timeIntervalSinceReferenceDate] >= _resumeScrollTime) {
         [self scrollToCurrentLineAnimated:NO];
     }
 }
@@ -200,12 +217,65 @@ static UIFont *ECLFont(BOOL bold)
 
 - (void)scrollToCurrentLineAnimated:(BOOL)animated
 {
+    if (_userIsScrolling ||
+        [NSDate timeIntervalSinceReferenceDate] < _resumeScrollTime) {
+        return;  // respect the user's manual scroll for a few seconds
+    }
     if (_currentIndex >= [_labels count]) {
         return;
     }
     UILabel *label = (UILabel *)[_labels objectAtIndex:_currentIndex];
     CGFloat targetY = CGRectGetMidY(label.frame) - CGRectGetHeight(self.bounds) * 0.5f;
     [_scrollView setContentOffset:CGPointMake(0.0f, targetY) animated:animated];
+}
+
+#pragma mark - Manual scrolling
+
+- (void)handlePanelTap:(UITapGestureRecognizer *)recognizer
+{
+    if (self.onTapBlock != nil) {
+        self.onTapBlock();
+    }
+}
+
+- (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
+{
+    _userIsScrolling = YES;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(resumeAutoScroll)
+                                               object:nil];
+}
+
+- (void)scrollViewDidEndDragging:(UIScrollView *)scrollView willDecelerate:(BOOL)decelerate
+{
+    if (!decelerate) {
+        [self scheduleAutoScrollResume];
+    }
+}
+
+- (void)scrollViewDidEndDecelerating:(UIScrollView *)scrollView
+{
+    [self scheduleAutoScrollResume];
+}
+
+- (void)scheduleAutoScrollResume
+{
+    _userIsScrolling = NO;
+    _resumeScrollTime = [NSDate timeIntervalSinceReferenceDate] + 5.0;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self
+                                             selector:@selector(resumeAutoScroll)
+                                               object:nil];
+    [self performSelector:@selector(resumeAutoScroll) withObject:nil afterDelay:5.0];
+}
+
+- (void)resumeAutoScroll
+{
+    if (_userIsScrolling) {
+        return;
+    }
+    if (_currentIndex != (NSUInteger)NSNotFound && _currentIndex < [_labels count]) {
+        [self scrollToCurrentLineAnimated:YES];
+    }
 }
 
 #pragma mark - Helpers

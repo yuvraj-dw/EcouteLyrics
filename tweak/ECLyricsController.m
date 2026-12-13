@@ -155,6 +155,12 @@ static ECLyricsController *sECSharedLyricsController = nil;
     if (_view == nil) {
         _view = [[ECSyncedLyricsView alloc] initWithFrame:frame];
     }
+    __weak ECLyricsController *weakSelf = self;
+    _view.onTapBlock = ^{
+        if (weakSelf.onPanelTapped != nil) {
+            weakSelf.onPanelTapped();
+        }
+    };
     _view.hidden = NO;
     _view.frame = frame;
 
@@ -164,8 +170,8 @@ static ECLyricsController *sECSharedLyricsController = nil;
     }
     [container bringSubviewToFront:_view];
 
-    _lines = [lines copy];
-    [_view setLines:_lines];
+    _lines = lines;
+    [_view setLines:lines];
     [_view layoutIfNeeded];
 
     [self startDisplayLink];

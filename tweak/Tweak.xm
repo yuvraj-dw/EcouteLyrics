@@ -28,11 +28,17 @@
 
 // The text view we hid, so we only restore our own change.
 static __unsafe_unretained UITextView *gECLHiddenTextView = nil;
+static __unsafe_unretained ECPlayerViewController *gECLCurrentVC = nil;
 
-static void ECLRestoreTextViewIfNeeded(void)
+// reveal == YES: put Ecoute's plain lyrics back (no LRC / show failed).
+// reveal == NO: leave the text view hidden because Ecoute itself is hiding
+// the lyrics state.
+static void ECLResolveHiddenTextView(BOOL reveal)
 {
     if (gECLHiddenTextView != nil) {
-        gECLHiddenTextView.hidden = NO;
+        if (reveal) {
+            gECLHiddenTextView.hidden = NO;
+        }
         gECLHiddenTextView = nil;
     }
 }
@@ -57,17 +63,24 @@ static void ECLSyncLyrics(__unsafe_unretained ECPlayerViewController *vc)
     }
 
     ECLyricsController *controller = [ECLyricsController sharedController];
+    gECLCurrentVC = vc;
+    controller.onPanelTapped = ^{
+        ECPlayerViewController *target = gECLCurrentVC;
+        if (target != nil) {
+            [target setLyricsHidden:YES animated:YES];
+        }
+    };
 
     if (lyricsHidden || tv.superview == nil) {
         [controller hide];
-        ECLRestoreTextViewIfNeeded();
+        ECLResolveHiddenTextView(NO);
         return;
     }
 
     NSArray *lines = [ECLyricsParser parseLRC:tv.text];
     if ([lines count] < 2) {
         [controller hide];
-        ECLRestoreTextViewIfNeeded();
+        ECLResolveHiddenTextView(YES);
         return;
     }
 
@@ -79,7 +92,7 @@ static void ECLSyncLyrics(__unsafe_unretained ECPlayerViewController *vc)
         gECLHiddenTextView = tv;
     } else {
         [controller hide];
-        ECLRestoreTextViewIfNeeded();
+        ECLResolveHiddenTextView(YES);
     }
 }
 
@@ -140,7 +153,7 @@ static void ECLScheduleSync(__unsafe_unretained ECPlayerViewController *vc, doub
 {
     %orig;
     [[ECLyricsController sharedController] hide];
-    ECLRestoreTextViewIfNeeded();
+    ECLResolveHiddenTextView(NO);
 }
 
 %end
