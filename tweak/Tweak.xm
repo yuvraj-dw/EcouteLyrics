@@ -15,6 +15,7 @@
 
 #import "ECLyricsParser.h"
 #import "ECLyricsController.h"
+#import "ECSettingsViewController.h"
 
 // Private Ecoute API used by the hook.
 @interface ECPlayerViewController : UIViewController
@@ -69,6 +70,9 @@ static void ECLSyncLyrics(__unsafe_unretained ECPlayerViewController *vc)
         if (target != nil) {
             [target setLyricsHidden:YES animated:YES];
         }
+    };
+    controller.onSettingsRequested = ^{
+        [ECSettingsViewController presentFromViewController:gECLCurrentVC];
     };
 
     if (lyricsHidden || tv.superview == nil) {
@@ -154,6 +158,16 @@ static void ECLScheduleSync(__unsafe_unretained ECPlayerViewController *vc, doub
     %orig;
     [[ECLyricsController sharedController] hide];
     ECLResolveHiddenTextView(NO);
+}
+
+// A full-screen modal (the settings sheet) also makes the player disappear, so
+// the panel is torn down in viewWillDisappear. Re-run the sync when the player
+// comes back; it is a no-op unless Ecoute currently shows its lyrics.
+- (void)viewWillAppear:(BOOL)animated
+{
+    %orig;
+    ECLScheduleSync(self, 0.0);
+    ECLScheduleSync(self, 0.30);
 }
 
 %end

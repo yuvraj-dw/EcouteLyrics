@@ -13,9 +13,14 @@
 
 + (instancetype)sharedController;
 
-// Called when the user taps the lyrics panel. The tweak points this at
-// Ecoute's setLyricsHidden:animated: so tapping the panel hides the lyrics.
+// Called when the user taps the panel's empty area (not a lyric line). The
+// tweak points this at Ecoute's setLyricsHidden:animated: so tapping the empty
+// space hides the lyrics.
 @property (nonatomic, copy) void (^onPanelTapped)(void);
+
+// Called when the user long-presses the panel. The tweak points this at
+// ECSettingsViewController so the settings sheet opens.
+@property (nonatomic, copy) void (^onSettingsRequested)(void);
 
 // Shows synced lyrics for the now-playing item inside `container`, positioned
 // at `frame` (container coordinates). The panel is added on top of the
@@ -46,6 +51,29 @@
 
 // Updates the highlight for playback position `t` (seconds). Driven at ~10 Hz
 // by the internal CADisplayLink; exposed for integration and tests.
+// The per-track sync offset is added before the line index is looked up.
 - (void)refreshForTime:(NSTimeInterval)t;
+
+#pragma mark - Per-track sync offset
+
+// Offset for the now-playing item, in seconds. Defaults to 0 when the track
+// has no stored value. Keyed by MPMediaItemPropertyPersistentID (falling back
+// to a lowercased "artist|title") under the ECLOffsets defaults dictionary.
+- (NSTimeInterval)currentOffset;
+
+// Stores `offset` for the now-playing item, clamped to -5.0..+5.0 seconds,
+// then refreshes the highlight. The value follows the item automatically when
+// the track changes.
+- (void)setCurrentOffset:(NSTimeInterval)offset;
+
+// Removes the now-playing item's stored offset and refreshes.
+- (void)resetCurrentOffset;
+
+#pragma mark - Appearance
+
+// Reads ECLFontSize / ECLBackgroundOpacity / ECLAutoScrollPause from
+// NSUserDefaults, applies them to the existing panel and refreshes the
+// highlight. Called by ECSettingsViewController after every change.
+- (void)applySettings;
 
 @end

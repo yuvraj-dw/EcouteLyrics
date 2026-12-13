@@ -6,30 +6,61 @@
 #import "ECSyncedLyricsView.h"
 #import "ECLyricsParser.h"
 
-#import <math.h>  // ceilf
+#import <math.h>  // ceilf, roundf, fabs
+
+NSString *const ECLFontSizeDefaultsKey = @"ECLFontSize";
+NSString *const ECLBackgroundOpacityDefaultsKey = @"ECLBackgroundOpacity";
+NSString *const ECLAutoScrollPauseDefaultsKey = @"ECLAutoScrollPause";
 
 static const CGFloat ECLSidePadding = 14.0f;
 static const CGFloat ECLLineGap = 6.0f;
-static const CGFloat ECLFontSize = 22.0f;
 static const CGFloat ECLInactiveAlpha = 0.55f;
 
-static UIFont *ECLFont(BOOL bold)
+static const CGFloat ECLMinFontSize = 14.0f;
+static const CGFloat ECLMaxFontSize = 26.0f;
+static const CGFloat ECLDefaultFontSize = 22.0f;
+
+static const CGFloat ECLMinBackgroundOpacity = 0.20f;
+static const CGFloat ECLMaxBackgroundOpacity = 0.95f;
+static const CGFloat ECLDefaultBackgroundOpacity = 0.65f;
+
+static const NSTimeInterval ECLMinAutoScrollPause = 2.0;
+static const NSTimeInterval ECLMaxAutoScrollPause = 10.0;
+static const NSTimeInterval ECLDefaultAutoScrollPause = 5.0;
+
+static const NSTimeInterval ECLLongPressDuration = 0.6;
+
+static UIFont *ECLFont(CGFloat size, BOOL bold)
 {
     UIFont *font = [UIFont fontWithName:(bold ? @"Helvetica-Bold" : @"Helvetica")
-                                   size:ECLFontSize];
+                                   size:size];
     if (font == nil) {
-        font = bold ? [UIFont boldSystemFontOfSize:ECLFontSize]
-                    : [UIFont systemFontOfSize:ECLFontSize];
+        font = bold ? [UIFont boldSystemFontOfSize:size]
+                    : [UIFont systemFontOfSize:size];
     }
     return font;
+}
+
+static CGFloat ECLClampFloat(CGFloat value, CGFloat lower, CGFloat upper)
+{
+    if (value < lower) {
+        return lower;
+    }
+    if (value > upper) {
+        return upper;
+    }
+    return value;
 }
 
 @interface ECSyncedLyricsView ()
 
 - (void)rebuildFrames;
 - (void)updateLabelStyles;
+- (void)centerOnCurrentLineAnimated:(BOOL)animated;
 - (void)scrollToCurrentLineAnimated:(BOOL)animated;
 - (NSString *)textForLine:(NSDictionary *)line;
+- (void)handleScrollViewTap:(UITapGestureRecognizer *)recognizer;
+- (void)handleLongPress:(UILongPressGestureRecognizer *)recognizer;
 
 @end
 
@@ -42,6 +73,9 @@ static UIFont *ECLFont(BOOL bold)
     UIColor *_inactiveColor;
     NSUInteger _currentIndex;
     CGFloat _lastLayoutWidth;
+    CGFloat _fontSize;
+    CGFloat _backgroundOpacity;
+    NSTimeInterval _autoScrollPause;
     BOOL _needsRebuild;
     BOOL _userIsScrolling;
     NSTimeInterval _resumeScrollTime;
@@ -55,7 +89,13 @@ static UIFont *ECLFont(BOOL bold)
 {
     self = [super initWithFrame:frame];
     if (self) {
-        self.backgroundColor = [UIColor colorWithWhite:0.0f alpha:0.65f];
+        // Read the persisted appearance before any label is created so a
+        // relaunch keeps the user's settings.
+        _fontSize = [ECSyncedLyricsView preferredFontSize];
+        _backgroundOpacity = [ECSyncedLyricsView preferredBackgroundOpacity];
+        _autoScrollPause = [ECSyncedLyricsView preferredAutoScrollPause];
+
+        self.backgroundColor = [UIColor colorWithWhite:0.0f alpha:_backgroundOpacity];
         self.opaque = NO;
         self.clipsToBounds = YES;
         self.userInteractionEnabled = YES;
@@ -72,22 +112,118 @@ static UIFont *ECLFont(BOOL bold)
         _scrollView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self addSubview:_scrollView];
 
-        // Tap the panel to ask Ecoute to hide its lyrics state. A single-finger
-        // pan still scrolls; the tap recognizer only fires without movement.
+        // A tap either seeks (inside a line) or asks Ecoute to hide the panel
+        // (empty area). A single-finger pan still scrolls; the tap recognizer
+        // only fires without movement.
         UITapGestureRecognizer *tap =
-            [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handlePanelTap:)];
+            [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(handleScrollViewTap:)];
         tap.cancelsTouchesInView = YES;
         [_scrollView addGestureRecognizer:tap];
 
+        // A long press anywhere opens the settings sheet. Waiting for 0.6 s of
+        // stillness means scrolling and taps are unaffected; once the long
+        // press begins the tap recognizer fails on its own.
+        UILongPressGestureRecognizer *longPress =
+            [[UILongPressGestureRecognizer alloc] initWithTarget:self
+                                                          action:@selector(handleLongPress:)];
+        longPress.minimumPressDuration = ECLLongPressDuration;
+        longPress.cancelsTouchesInView = YES;
+        [_scrollView addGestureRecognizer:longPress];
+
         _labels = [[NSMutableArray alloc] init];
-        _regularFont = ECLFont(NO);
-        _boldFont = ECLFont(YES);
+        _regularFont = ECLFont(_fontSize, NO);
+        _boldFont = ECLFont(_fontSize, YES);
         _inactiveColor = [UIColor colorWithWhite:1.0f alpha:ECLInactiveAlpha];
         _currentIndex = (NSUInteger)NSNotFound;
         _lastLayoutWidth = -1.0f;
         _needsRebuild = YES;
     }
     return self;
+}
+
+#pragma mark - Settings
+
++ (CGFloat)preferredFontSize
+{
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:ECLFontSizeDefaultsKey] == nil) {
+        return ECLDefaultFontSize;
+    }
+    CGFloat size = (CGFloat)[defaults doubleForKey:ECLFontSizeDefaultsKey];
+    return ECLClampFloat(size, ECLMinFontSize, ECLMaxFontSize);
+}
+
++ (CGFloat)preferredBackgroundOpacity
+{
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:ECLBackgroundOpacityDefaultsKey] == nil) {
+        return ECLDefaultBackgroundOpacity;
+    }
+    CGFloat opacity = (CGFloat)[defaults doubleForKey:ECLBackgroundOpacityDefaultsKey];
+    return ECLClampFloat(opacity, ECLMinBackgroundOpacity, ECLMaxBackgroundOpacity);
+}
+
++ (NSTimeInterval)preferredAutoScrollPause
+{
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    if ([defaults objectForKey:ECLAutoScrollPauseDefaultsKey] == nil) {
+        return ECLDefaultAutoScrollPause;
+    }
+    NSTimeInterval pause = [defaults doubleForKey:ECLAutoScrollPauseDefaultsKey];
+    if (pause < ECLMinAutoScrollPause) {
+        return ECLMinAutoScrollPause;
+    }
+    if (pause > ECLMaxAutoScrollPause) {
+        return ECLMaxAutoScrollPause;
+    }
+    return pause;
+}
+
+- (void)setFontSize:(CGFloat)size
+{
+    CGFloat clamped = ECLClampFloat(size, ECLMinFontSize, ECLMaxFontSize);
+    if (fabs((double)(clamped - _fontSize)) < 0.0001) {
+        return;
+    }
+    _fontSize = clamped;
+    _regularFont = ECLFont(clamped, NO);
+    _boldFont = ECLFont(clamped, YES);
+    [self updateLabelStyles];
+
+    if (CGRectGetWidth(self.bounds) <= 0.0f) {
+        _needsRebuild = YES;  // -layoutSubviews will measure with the new font
+        return;
+    }
+
+    // Re-measure every label, then put the highlighted line back in the
+    // middle so the change does not jump the panel to a different line.
+    [self rebuildFrames];
+    [self centerOnCurrentLineAnimated:NO];
+}
+
+- (void)setBackgroundOpacity:(CGFloat)opacity
+{
+    CGFloat clamped = ECLClampFloat(opacity, ECLMinBackgroundOpacity, ECLMaxBackgroundOpacity);
+    if (fabs((double)(clamped - _backgroundOpacity)) < 0.0001) {
+        return;
+    }
+    _backgroundOpacity = clamped;
+    self.backgroundColor = [UIColor colorWithWhite:0.0f alpha:clamped];
+}
+
+- (void)setAutoScrollPause:(NSTimeInterval)pause
+{
+    NSTimeInterval clamped = pause;
+    if (clamped < ECLMinAutoScrollPause) {
+        clamped = ECLMinAutoScrollPause;
+    }
+    if (clamped > ECLMaxAutoScrollPause) {
+        clamped = ECLMaxAutoScrollPause;
+    }
+    if (fabs(clamped - _autoScrollPause) < 0.0001) {
+        return;
+    }
+    _autoScrollPause = clamped;
 }
 
 #pragma mark - Public API
@@ -169,7 +305,7 @@ static UIFont *ECLFont(BOOL bold)
     if (_currentIndex != (NSUInteger)NSNotFound && _currentIndex < [_labels count] &&
         !_userIsScrolling &&
         [NSDate timeIntervalSinceReferenceDate] >= _resumeScrollTime) {
-        [self scrollToCurrentLineAnimated:NO];
+        [self centerOnCurrentLineAnimated:NO];
     }
 }
 
@@ -215,13 +351,9 @@ static UIFont *ECLFont(BOOL bold)
     }
 }
 
-- (void)scrollToCurrentLineAnimated:(BOOL)animated
+- (void)centerOnCurrentLineAnimated:(BOOL)animated
 {
-    if (_userIsScrolling ||
-        [NSDate timeIntervalSinceReferenceDate] < _resumeScrollTime) {
-        return;  // respect the user's manual scroll for a few seconds
-    }
-    if (_currentIndex >= [_labels count]) {
+    if (_currentIndex == (NSUInteger)NSNotFound || _currentIndex >= [_labels count]) {
         return;
     }
     UILabel *label = (UILabel *)[_labels objectAtIndex:_currentIndex];
@@ -229,14 +361,51 @@ static UIFont *ECLFont(BOOL bold)
     [_scrollView setContentOffset:CGPointMake(0.0f, targetY) animated:animated];
 }
 
-#pragma mark - Manual scrolling
-
-- (void)handlePanelTap:(UITapGestureRecognizer *)recognizer
+- (void)scrollToCurrentLineAnimated:(BOOL)animated
 {
-    if (self.onTapBlock != nil) {
-        self.onTapBlock();
+    if (_userIsScrolling ||
+        [NSDate timeIntervalSinceReferenceDate] < _resumeScrollTime) {
+        return;  // respect the user's manual scroll for a few seconds
+    }
+    [self centerOnCurrentLineAnimated:animated];
+}
+
+#pragma mark - Tap handling
+
+- (void)handleScrollViewTap:(UITapGestureRecognizer *)recognizer
+{
+    // A scroll view's bounds origin is its content offset, so locationInView:
+    // already returns the touch in content coordinates. Label frames are in
+    // the same space, which makes the hit test a plain CGRectContainsPoint.
+    CGPoint contentPoint = [recognizer locationInView:_scrollView];
+
+    NSUInteger count = [_labels count];
+    for (NSUInteger i = 0; i < count; i++) {
+        UILabel *label = (UILabel *)[_labels objectAtIndex:i];
+        if (CGRectContainsPoint(label.frame, contentPoint)) {
+            if (self.onLineTapped != nil) {
+                self.onLineTapped(i);
+            }
+            return;
+        }
+    }
+
+    if (self.onEmptyTapped != nil) {
+        self.onEmptyTapped();
     }
 }
+
+- (void)handleLongPress:(UILongPressGestureRecognizer *)recognizer
+{
+    if (recognizer.state != UIGestureRecognizerStateBegan) {
+        return;  // fire once per gesture, not on Ended / Cancelled
+    }
+    if (self.onLongPress != nil) {
+        self.onLongPress();
+    }
+}
+
+#pragma mark - Manual scrolling
 
 - (void)scrollViewWillBeginDragging:(UIScrollView *)scrollView
 {
@@ -261,11 +430,13 @@ static UIFont *ECLFont(BOOL bold)
 - (void)scheduleAutoScrollResume
 {
     _userIsScrolling = NO;
-    _resumeScrollTime = [NSDate timeIntervalSinceReferenceDate] + 5.0;
+    _resumeScrollTime = [NSDate timeIntervalSinceReferenceDate] + _autoScrollPause;
     [NSObject cancelPreviousPerformRequestsWithTarget:self
                                              selector:@selector(resumeAutoScroll)
                                                object:nil];
-    [self performSelector:@selector(resumeAutoScroll) withObject:nil afterDelay:5.0];
+    [self performSelector:@selector(resumeAutoScroll)
+               withObject:nil
+               afterDelay:_autoScrollPause];
 }
 
 - (void)resumeAutoScroll
