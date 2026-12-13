@@ -10,7 +10,7 @@
 
 static const CGFloat ECLSidePadding = 14.0f;
 static const CGFloat ECLLineGap = 6.0f;
-static const CGFloat ECLFontSize = 15.0f;
+static const CGFloat ECLFontSize = 17.0f;
 static const CGFloat ECLInactiveAlpha = 0.55f;
 
 static UIFont *ECLFont(BOOL bold)

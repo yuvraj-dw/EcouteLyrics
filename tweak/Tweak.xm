@@ -98,7 +98,16 @@ static void ECLScheduleSync(__unsafe_unretained ECPlayerViewController *vc, doub
 // then swap in the synced panel if the current lyrics contain timestamps.
 - (void)__tapGestureReceived:(id)sender
 {
+    BOOL wasHidden = YES;
+    @try { wasHidden = [self areLyricsHidden]; } @catch (NSException *e) {}
+
     %orig;
+
+    // If lyrics were hidden, this tap is probably showing them: swap
+    // immediately so Ecoute's static text does not flash before our panel.
+    if (wasHidden) {
+        ECLScheduleSync(self, 0.0);
+    }
     // Ecoute waits briefly to distinguish single from double taps, then
     // animates the lyrics state. Check both before and after that.
     ECLScheduleSync(self, 0.10);
