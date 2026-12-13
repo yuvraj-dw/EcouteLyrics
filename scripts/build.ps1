@@ -26,6 +26,9 @@
 .PARAMETER Probe
     Build ECProbe.xm only (Milestone 0 diagnostic) instead of the shipping tweak.
 
+.PARAMETER Release
+    Build a clean package without the +debug suffix (DEBUG=0, FINALPACKAGE=1).
+
 .EXAMPLE
     .\scripts\build.ps1
 
@@ -40,7 +43,8 @@ param(
     [string]$RemoteRoot = "/home/dev/work/EcouteLyrics",
     [string]$TheosPath = "/home/dev/theos",
     [switch]$SkipSync,
-    [switch]$Probe
+    [switch]$Probe,
+    [switch]$Release
 )
 
 Set-StrictMode -Version Latest
@@ -125,6 +129,10 @@ $makeVars = "THEOS='$TheosPath'"
 if ($Probe) {
     $makeVars += " PROBE=1"
     Write-Host "Probe build: ECProbe.xm only" -ForegroundColor Yellow
+}
+if ($Release) {
+    $makeVars += " DEBUG=0 FINALPACKAGE=1"
+    Write-Host "Release build: no debug suffix" -ForegroundColor Yellow
 }
 Invoke-Wsl "cd '$RemoteRoot/tweak' && $makeVars make package"
 
